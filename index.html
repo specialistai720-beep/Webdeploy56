@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vercel Engine Pro v8</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --v-blue: #0070f3; --v-bg: #000; --v-card: #0a0a0a; --v-gray: #1a1a1a; }
+        body { font-family: 'Inter', sans-serif; background: var(--v-bg); color: white; min-height: 100vh; margin: 0; padding: 20px 0; display: flex; flex-direction: column; align-items: center; }
+        
+        .card { background: var(--v-card); padding: 2rem; border-radius: 24px; width: 90%; max-width: 400px; text-align: center; border: 1px solid #222; margin-bottom: 20px; }
+        .title { font-size: 1.6rem; font-weight: 900; letter-spacing: -1px; margin-bottom: 20px; color: white; }
+        
+        .input-group { text-align: left; margin-bottom: 20px; }
+        .input-group label { display: block; font-size: 0.7rem; color: #666; text-transform: uppercase; margin-bottom: 8px; font-weight: 800; }
+        .input-group input { width: 100%; background: #111; border: 1px solid #333; padding: 15px; border-radius: 12px; color: white; box-sizing: border-box; font-size: 1rem; transition: 0.3s; }
+        .input-group input:focus { border-color: var(--v-blue); outline: none; }
+
+        .upload-area { border: 2px dashed #333; border-radius: 20px; padding: 40px 10px; cursor: pointer; transition: 0.3s; margin-bottom: 20px; }
+        .upload-area:hover { border-color: var(--v-blue); background: #0070f305; }
+        
+        .btn-deploy { width: 100%; background: white; color: black; border: none; padding: 18px; border-radius: 12px; font-weight: 800; cursor: pointer; font-size: 1rem; transition: 0.2s; }
+        .btn-deploy:active { transform: scale(0.97); }
+        .btn-deploy:disabled { background: #444; color: #888; cursor: not-allowed; }
+
+        /* History Section */
+        .history-card { width: 90%; max-width: 400px; background: var(--v-card); border: 1px solid #222; border-radius: 20px; padding: 1.5rem; box-sizing: border-box; }
+        .history-title { font-size: 0.8rem; color: #666; text-transform: uppercase; font-weight: 800; margin-bottom: 15px; display: flex; justify-content: space-between; }
+        .history-list { list-style: none; padding: 0; margin: 0; max-height: 300px; overflow-y: auto; }
+        .history-item { background: #111; padding: 12px; border-radius: 10px; margin-bottom: 10px; border: 1px solid #222; display: flex; justify-content: space-between; align-items: center; }
+        .history-info { text-align: left; overflow: hidden; }
+        .history-name { font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .history-url { font-size: 0.7rem; color: var(--v-blue); text-decoration: none; }
+        .btn-del { background: #ff4d4d20; color: #ff4d4d; border: none; padding: 8px; border-radius: 8px; cursor: pointer; font-size: 0.8rem; }
+
+        #successUI { position: fixed; inset: 0; background: black; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; text-align: center; padding: 20px; }
+        .link-text { background: #111; padding: 15px; border-radius: 10px; margin: 25px 0; border: 1px solid #222; color: var(--v-blue); word-break: break-all; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="title"><i class="fab fa-vercel"></i> VERCEL PRO v8</div>
+    
+    <div class="input-group">
+        <label>Nama Project (Otomatis Fix)</label>
+        <input type="text" id="pName" placeholder="Contoh: Web Portofolio Saya">
+    </div>
+
+    <div class="upload-area" onclick="document.getElementById('fIn').click()">
+        <i class="fas fa-file-export" style="font-size: 2rem; color: #444; margin-bottom: 10px;"></i>
+        <p id="fLabel" style="margin: 0; font-weight: 600; color: #888;">Pilih File Apapun</p>
+        <input type="file" id="fIn" multiple style="display: none;" onchange="updateF(this.files)">
+    </div>
+
+    <button class="btn-deploy" id="btn" onclick="start()">LUNCURKAN SITE 🚀</button>
+</div>
+
+<div class="history-card">
+    <div class="history-title">
+        <span>Riwayat Deploy</span>
+        <span style="color:var(--v-blue); cursor:pointer" onclick="clearHistory()">Hapus Semua</span>
+    </div>
+    <div class="history-list" id="hList">
+        </div>
+</div>
+
+<div id="successUI">
+    <i class="fas fa-check-circle" style="font-size: 5rem; color: var(--v-blue); margin-bottom: 20px;"></i>
+    <h1 style="margin: 0; font-size: 2rem;">BERHASIL!</h1>
+    <div class="link-text" id="resultLink"></div>
+    <button class="btn-deploy" onclick="window.open(document.getElementById('resultLink').innerText, '_blank')">BUKA SEKARANG</button>
+    <p style="margin-top: 30px; color: #444; cursor: pointer;" onclick="location.reload()">KEMBALI</p>
+</div>
+
+<script>
+    const SECRET_TOKEN = "0uBzG8oo9q2UWEL8EaigVe9b"; 
+    let myFiles = [];
+
+    // Load History on Start
+    document.addEventListener('DOMContentLoaded', displayHistory);
+
+    function updateF(f) {
+        myFiles = Array.from(f);
+        document.getElementById('fLabel').innerText = myFiles.length + " File Siap!";
+        document.getElementById('fLabel').style.color = "var(--v-blue)";
+    }
+
+    async function start() {
+        if (myFiles.length === 0) return alert("Pilih filenya dulu!");
+        
+        // AUTO FIX NAMA: Huruf kecil, hapus spasi jadi strip
+        let rawName = document.getElementById('pName').value.trim() || 'project-' + Date.now();
+        const cleanName = rawName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+        const btn = document.getElementById('btn');
+        btn.disabled = true;
+        btn.innerText = "⏳ SEDANG DEPLOY...";
+
+        try {
+            const filesPayload = await Promise.all(myFiles.map(async (file) => {
+                const reader = new FileReader();
+                const content = await new Promise(res => {
+                    reader.onload = () => res(btoa(reader.result));
+                    reader.readAsBinaryString(file);
+                });
+                return { file: file.name, data: content, encoding: 'base64' };
+            }));
+
+            const res = await fetch('https://api.vercel.com/v13/deployments', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${SECRET_TOKEN}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: cleanName, files: filesPayload, projectSettings: { framework: null } })
+            });
+
+            const data = await res.json();
+
+            if (res.ok) {
+                const finalUrl = "https://" + data.url;
+                saveToHistory(cleanName, finalUrl);
+                document.getElementById('resultLink').innerText = finalUrl;
+                document.getElementById('successUI').style.display = 'flex';
+                confetti({ particleCount: 200, spread: 80 });
+            } else {
+                alert("Gagal: " + data.error.message);
+            }
+        } catch (e) {
+            alert("Koneksi Error!");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "LUNCURKAN SITE 🚀";
+        }
+    }
+
+    // --- History Functions ---
+    function saveToHistory(name, url) {
+        let history = JSON.parse(localStorage.getItem('vercel_history') || '[]');
+        history.unshift({ name, url, date: new Date().toLocaleString() });
+        localStorage.setItem('vercel_history', JSON.stringify(history.slice(0, 10))); // Simpan 10 terakhir
+        displayHistory();
+    }
+
+    function displayHistory() {
+        const list = document.getElementById('hList');
+        const history = JSON.parse(localStorage.getItem('vercel_history') || '[]');
+        list.innerHTML = history.length ? '' : '<p style="color:#444; font-size:0.8rem">Belum ada riwayat.</p>';
+        
+        history.forEach((item, index) => {
+            list.innerHTML += `
+                <div class="history-item">
+                    <div class="history-info">
+                        <div class="history-name">${item.name}</div>
+                        <a href="${item.url}" target="_blank" class="history-url">Lihat Site</a>
+                    </div>
+                    <button class="btn-del" onclick="deleteItem(${index})"><i class="fas fa-trash"></i></button>
+                </div>
+            `;
+        });
+    }
+
+    function deleteItem(index) {
+        let history = JSON.parse(localStorage.getItem('vercel_history') || '[]');
+        history.splice(index, 1);
+        localStorage.setItem('vercel_history', JSON.stringify(history));
+        displayHistory();
+    }
+
+    function clearHistory() {
+        if(confirm('Hapus semua riwayat?')) {
+            localStorage.removeItem('vercel_history');
+            displayHistory();
+        }
+    }
+</script>
+
+</body>
+</html>
